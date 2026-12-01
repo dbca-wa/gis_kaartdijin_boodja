@@ -100,3 +100,14 @@ class PublishGeoServerReadyToPublishCronJob(django_cron.CronJobBase):
     def do(self) -> None:
         log.info("PublishGeoServerReadyToPublishCronJob triggered, running...")
         management.call_command("geoserver_execute_ready_to_publish")
+
+
+class StaleTmpDirsCleanupCronJob(django_cron.CronJobBase):
+    """Cron Job to remove old scratch directories that conversions left in GIS_TMP_DIR."""
+    schedule = django_cron.Schedule(run_every_mins=conf.settings.STALE_TMP_CLEANUP_PERIOD_MINS)
+    code = "govapp.publisher.cleanup_stale_tmp_dirs"
+
+    def do(self) -> None:
+        """Perform the Cleanup Stale Scratch Directories Cron Job."""
+        log.info("Cleanup Stale Scratch Directories cron job triggered, running...")
+        management.call_command("cleanup_stale_tmp_dirs")
