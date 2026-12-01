@@ -208,6 +208,11 @@ class Scanner:
                 destination_path = os.path.join(conf.settings.PENDING_IMPORT_PATH, os.path.basename(source_path))
                 shutil.copyfile(source_path, destination_path)
                 os.unlink(source_path)
+                try:
+                    # The zip was the only file in its scratch directory (tempfile.mkdtemp).
+                    os.rmdir(os.path.dirname(source_path))
+                except OSError as e:
+                    log.warning(f"Could not remove the scratch directory of [{source_path}]: {e}")
                 log.info(f'CatalogueEntry: [{catalogue_entry_obj}] has been converted to the shapefile: [{destination_path}].')
             elif co is None:
                 # Case 2: The query returned no results. 'co' is None.

@@ -27,6 +27,8 @@ from owslib.wfs import WebFeatureService
 import psycopg2
 import json
 import os
+import pathlib
+import shutil
 from django.db.models import F, Q
 from django.core.exceptions import ObjectDoesNotExist
 
@@ -35,6 +37,7 @@ from govapp import settings
 from govapp.apps.publisher.models.publish_channels import GeoServerPublishChannel
 from govapp.common import mixins
 from govapp.apps.accounts import permissions as accounts_permissions
+from govapp.apps.accounts import utils as accounts_utils
 from govapp.apps.catalogue import filters
 from govapp.apps.catalogue import models
 from govapp.apps.publisher import models as publish_models
@@ -46,6 +49,7 @@ from govapp.apps.catalogue.utils import validate_request
 from govapp.apps.catalogue.models import layer_submissions as catalogue_layer_submissions_models
 from govapp.apps.logs import mixins as logs_mixins
 from govapp.apps.logs import utils as logs_utils
+from govapp.gis import conversions
 
 
 # Typing
@@ -743,6 +747,45 @@ class LayerSubmissionViewSet(
         res = FileResponse(open(file_path, 'rb'), content_type='application/octet-stream')
         res['Content-Disposition'] = f'attachment; filename="{filename}"'
         res['Filename'] = filename
+        return res
+
+    @decorators.action(detail=True, methods=["GET"], url_path="preview", permission_classes=[accounts_permissions.IsAuthenticated])
+    def preview(self, request: request.Request, pk: str):
+        """Returns a small GeoJSON of this submission's own original file for the Map tab.
+
+        Built on demand and not stored. The X-Preview-* headers tell whether it was simplified.
+        """
+        layer_submission = shortcuts.get_object_or_404(models.layer_submissions.LayerSubmission, id=pk)
+
+        # Same rule as the Map tab of the layer submission page (govapp.views.LayerSubmissionView)
+        if layer_submission.is_restricted and not accounts_utils.is_administrator(request.user) \
+                and layer_submission.get_user_access_permission(request.user) not in ['read', 'read_write']:
+            return response.Response({"error": "You do not have permission to view this layer."}, status=status.HTTP_403_FORBIDDEN)
+
+        file_path = layer_submission.file or ''
+        if pathlib.Path(file_path).suffix.lower() in ['.tif', '.tiff']:
+            return response.Response({"error": "Map preview is not available for raster layers."}, status=status.HTTP_404_NOT_FOUND)
+        if not file_path or not os.path.isfile(file_path):
+            return response.Response({"error": "The original file of this submission no longer exists."}, status=status.HTTP_404_NOT_FOUND)
+
+        try:
+            preview = conversions.to_geojson_preview(pathlib.Path(file_path), layer_submission.catalogue_entry.name)
+        except Exception as e:
+            logger.error(f"Failed to build the map preview of LayerSubmission: [{layer_submission}]: {e}")
+            return response.Response({"error": "The map preview could not be built."}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+
+        try:
+            if preview["filepath"].stat().st_size > conversions.PREVIEW_MAX_RESPONSE_BYTES:
+                return response.Response({"error": "This layer is too large to preview. Download the original file instead."}, status=status.HTTP_422_UNPROCESSABLE_ENTITY)
+            # The open handle keeps the data readable after the scratch directory is removed
+            file_handle = open(preview["filepath"], 'rb')
+        finally:
+            shutil.rmtree(preview["work_dir"], ignore_errors=True)
+
+        res = FileResponse(file_handle, content_type='application/json')
+        res['X-Preview-Simplified'] = 'true' if preview["simplified"] else 'false'
+        res['X-Preview-Feature-Count'] = str(preview["feature_count"])
+        res['X-Preview-Total-Count'] = str(preview["total_count"])
         return res
 
     @drf_utils.extend_schema(request=None, responses={status.HTTP_204_NO_CONTENT: None})

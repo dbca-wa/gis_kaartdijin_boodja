@@ -351,6 +351,9 @@ GEOSERVER_USER_SYNC_TIMEOUT_SECONDS = decouple.config('GEOSERVER_USER_SYNC_TIMEO
 SYNC_ITASSETS_USERS_PERIOD_MINS = decouple.config('SYNC_ITASSETS_USERS_PERIOD_MINS', default=2, cast=int)
 PENDING_IMPORT_STALE_THRESHOLD_DAYS = decouple.config('PENDING_IMPORT_STALE_THRESHOLD_DAYS', default=2, cast=int)
 PENDING_IMPORTS_CLEANUP_PERIOD_MINS = decouple.config('PENDING_IMPORTS_CLEANUP_PERIOD_MINS', default=60, cast=int)
+# Scratch directories in GIS_TMP_DIR older than this, and not used by a GeoServer queue item, are deleted.
+STALE_TMP_DIR_AGE_DAYS = decouple.config('STALE_TMP_DIR_AGE_DAYS', default=7, cast=int)
+STALE_TMP_CLEANUP_PERIOD_MINS = decouple.config('STALE_TMP_CLEANUP_PERIOD_MINS', default=1440, cast=int)
 # Lock timeout for django-cron in seconds. The CacheLock backend uses this value as a cache key
 # TTL (seconds), not minutes. Set to 86400s (24h) so that if a Pod restart kills a running job
 # mid-execution, the stale lock expires within 24h and the job can run again automatically.
@@ -362,6 +365,7 @@ CRON_CLASSES = [
     "govapp.apps.catalogue.cron.PendingImportsCleanupCronJob",
     "govapp.apps.publisher.cron.PublishGeoServerQueueCronJob",
     "govapp.apps.publisher.cron.PublishGeoServerReadyToPublishCronJob",
+    "govapp.apps.publisher.cron.StaleTmpDirsCleanupCronJob",
     "govapp.apps.publisher.cron.GeoServerLayerHealthcheckCriticalCronJob",
     "govapp.apps.publisher.cron.GeoServerLayerHealthcheckBusinessHoursCronJob",
     "govapp.apps.publisher.cron.GeoServerLayerHealthcheckNonCriticalCronJob",

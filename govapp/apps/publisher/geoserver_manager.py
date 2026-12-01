@@ -658,7 +658,10 @@ class GeoServerQueueExcutor:
             return
 
         shutil.rmtree(parent_dir, ignore_errors=True)
-        log.info("Cleaned up converted file directory: [%s]", parent_dir)
+        if parent_dir.exists():
+            log.warning("Could not fully remove the converted file directory: [%s]", parent_dir)
+        else:
+            log.info("Cleaned up converted file directory: [%s]", parent_dir)
 
         # Clear the path in the DB only when fully published.
         # On PUBLISH_FAILED the stale path is kept so that a retry

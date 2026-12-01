@@ -1,7 +1,11 @@
 """Kaartdijin Boodja Catalogue Django Application Layer Submission Models."""
 
 
+# Standard
+import os
+
 # Third-Party
+from django import conf
 from django.db import models
 from django.db import transaction
 from django.utils import timezone as django_timezone
@@ -284,6 +288,10 @@ class LayerSubmission(mixins.RevisionedMixin):
             self.is_active = True
             self.save()
 
+            # Only the active submission's GeoJSON is served, so delete the older ones,
+            # but only once this activation is committed (it may run inside a transaction)
+            transaction.on_commit(lambda: delete_superseded_geojson(self.pk))
+
             # Update the Catalogue Entry Metadata's Datetime
             # Help `mypy` by casting the object to a Layer Metadata
             metadata = self.catalogue_entry.metadata
@@ -328,3 +336,51 @@ class LayerSubmission(mixins.RevisionedMixin):
             )
             self.status = LayerSubmissionStatus.DECLINED
             self.save()
+
+
+def delete_superseded_geojson(active_submission_id: int) -> None:
+    """Deletes the stored GeoJSON copies of submissions older than the active one.
+
+    Only the active submission's GeoJSON is served (/api/catalogue/entries/<id>/layer/).
+    A copy is deleted only when it is a regular .geojson file inside <DATA_STORAGE>/geojson,
+    no other submission uses the same path, and the submission's original file still exists,
+    so the GeoJSON can be regenerated. Newer inactive submissions are kept: they may still be
+    accepted later. Errors are logged and never raised: the activation is already committed.
+
+    Args:
+        active_submission_id (int): Primary key of the submission that has just become active.
+    """
+    active = LayerSubmission.objects.filter(pk=active_submission_id, is_active=True).first()
+    if active is None:
+        return
+
+    geojson_root = os.path.realpath(os.path.join(conf.settings.DATA_STORAGE, "geojson"))
+    older = (
+        LayerSubmission.objects.filter(
+            catalogue_entry_id=active.catalogue_entry_id,
+            is_active=False,
+            submitted_at__lt=active.submitted_at,
+        )
+        .exclude(geojson__isnull=True)
+        .exclude(geojson="")
+    )
+    for submission_id, file_path, geojson_path in older.values_list("id", "file", "geojson"):
+        try:
+            if not file_path or not os.path.isfile(file_path):
+                continue
+            if not geojson_path.lower().endswith(".geojson"):
+                continue
+            if os.path.islink(geojson_path) or not os.path.isfile(geojson_path):
+                continue
+            if os.path.commonpath([geojson_root, os.path.realpath(geojson_path)]) != geojson_root:
+                continue
+            used_elsewhere = LayerSubmission.objects.filter(
+                models.Q(file=geojson_path) | models.Q(geojson=geojson_path)
+            ).exclude(pk=submission_id).exists()
+            if used_elsewhere:
+                continue
+            os.remove(geojson_path)
+            LayerSubmission.objects.filter(pk=submission_id).update(geojson="")
+            log.info(f"Deleted the GeoJSON of superseded LayerSubmission LM{submission_id}: [{geojson_path}]")
+        except Exception as e:
+            log.warning(f"Could not delete the GeoJSON of LayerSubmission LM{submission_id}: [{geojson_path}]: {e}")

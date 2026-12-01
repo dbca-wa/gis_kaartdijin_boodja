@@ -42,7 +42,29 @@ var map = new ol.Map({
   }),
 });
 
-var url = '/api/catalogue/entries/'+id+'/layer';
+// This submission's own data, built on demand from its original file (EPSG:4326)
+var url = '/api/catalogue/layers/submissions/' + layer_submission_id + '/preview/';
+
+function show_preview_notice(xhr) {
+  if (xhr.getResponseHeader('X-Preview-Simplified') !== 'true') {
+    return;
+  }
+  var shown = Number(xhr.getResponseHeader('X-Preview-Feature-Count'));
+  var total = Number(xhr.getResponseHeader('X-Preview-Total-Count'));
+  var notice = $('#map-preview-notice');
+  var detail = shown < total
+    ? 'showing ' + shown.toLocaleString() + ' of ' + total.toLocaleString() + ' features; shapes may be simplified'
+    : 'shapes may be simplified';
+  notice.text('Simplified preview (' + detail + '). ');
+  if (accessible_to_download) {
+    notice.append($('<a>', {
+      href: '/api/catalogue/layers/submissions/' + layer_submission_id + '/file',
+      text: 'Download the original file'
+    }));
+    notice.append(document.createTextNode(' for full detail.'));
+  }
+  notice.show();
+}
 
 var vectorSource = new ol.source.Vector({
   loader: function(extent, resolution, projection) {
@@ -56,10 +78,16 @@ var vectorSource = new ol.source.Vector({
         delete data.crs;
         var features = new ol.format.GeoJSON().readFeatures(data, { featureProjection: 'EPSG:3857' });
         vectorSource.addFeatures(features);
+        show_preview_notice(xhr);
       } else {
+        var message = "fail to load";
+        try {
+          message = JSON.parse(xhr.responseText).error || message;
+        } catch (e) {}
         $('#map-loading').css("color", "red")
         $('#map-loading').css("border-color", "red")
-        $('#map-loading').html("fail to load");
+        $('#map-loading').css("width", "auto")
+        $('#map-loading').text(message);
       }
     };
     xhr.send();
