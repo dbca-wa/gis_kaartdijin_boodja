@@ -278,19 +278,30 @@ def to_geojson_preview(filepath: pathlib.Path, layer: str) -> dict:
         if ogr_layer is None:
             raise RuntimeError(f"Layer [{layer}] not found in [{source}]")
         total_count = ogr_layer.GetFeatureCount()
-        has_srs = ogr_layer.GetSpatialRef() is not None
+        srs = ogr_layer.GetSpatialRef()
+        reproject = srs is not None
+        tolerance = 0
         try:
             min_x, max_x, min_y, max_y = ogr_layer.GetExtent()
             tolerance = max(max_x - min_x, max_y - min_y) / PREVIEW_SIMPLIFY_DIVISOR
+            # Some files declare a projected CRS (metres) but hold longitude/latitude values.
+            # Reprojecting them would break every shape, so draw them as they are.
+            if reproject and srs.IsProjected() and -180 <= min_x and max_x <= 180 and -90 <= min_y and max_y <= 90:
+                log.warning(
+                    f"Layer [{layer}] in [{source}] declares a projected CRS but its extent looks like "
+                    f"longitude/latitude; the map preview does not reproject it."
+                )
+                reproject = False
         except RuntimeError:
-            tolerance = 0  # Empty layer: nothing to simplify
+            pass  # Empty layer: nothing to simplify
+        srs = None
         ogr_layer = None
         dataset = None
 
         simplified = total_count > PREVIEW_FEATURE_LIMIT or original_size > PREVIEW_FULL_MAX_BYTES
         output_filepath = work_dir / f"{layer}.geojson"
         command = ["ogr2ogr", "-unsetFid", "-lco", "COORDINATE_PRECISION=6"]
-        if has_srs:
+        if reproject:
             command += ["-t_srs", "EPSG:4326"]
         if simplified:
             command += ["-limit", str(PREVIEW_FEATURE_LIMIT)]
