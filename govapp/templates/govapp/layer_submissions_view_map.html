@@ -44,6 +44,8 @@
   <link rel="stylesheet" href="/static/css/v7.4.0/ol.css">
   <script> 
     var id = '{{ id }}';
+    var layer_submission_id = '{{ layer_submission_obj.id }}';
+    var accessible_to_download = {% if accessible_to_download %}true{% else %}false{% endif %};
   </script>
 <div class="card">
     <div class="card-header fw-bold h4" style="padding:30px;">
@@ -55,6 +57,7 @@
         </div>
     </div>
     <div class="card-body collapse show" id="box1-card-body">
+        <div id="map-preview-notice" class="alert alert-info py-2 small" style="display: none;"></div>
         <div class='row square'>
             <div id="map-container" class="square-content"></div>
             <div style='width: 100%; height: 1px;' align='right'>
