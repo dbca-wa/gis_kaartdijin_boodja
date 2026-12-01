@@ -236,9 +236,10 @@ def to_geojson(filepath: pathlib.Path, layer: str, catalogue_name: str = '', exp
 
 
 # Map preview limits (see to_geojson_preview)
-PREVIEW_FEATURE_LIMIT = 5000
-PREVIEW_FULL_MAX_BYTES = 10 * 1024 * 1024
-PREVIEW_SIMPLIFY_DIVISOR = 2000
+PREVIEW_FEATURE_LIMIT = decouple.config("MAP_PREVIEW_FEATURE_LIMIT", default=5000, cast=int)
+PREVIEW_FULL_MAX_BYTES = decouple.config("MAP_PREVIEW_FULL_MAX_MB", default=10, cast=int) * 1024 * 1024
+# Larger divisor = finer shapes (tolerance = layer extent / divisor)
+PREVIEW_SIMPLIFY_DIVISOR = decouple.config("MAP_PREVIEW_SIMPLIFY_DIVISOR", default=2000, cast=int)
 PREVIEW_TIMEOUT_SECONDS = 120
 PREVIEW_MAX_RESPONSE_BYTES = 50 * 1024 * 1024  # Larger previews are refused (very wide attribute tables)
 
