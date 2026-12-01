@@ -235,6 +235,87 @@ def to_geojson(filepath: pathlib.Path, layer: str, catalogue_name: str = '', exp
             shutil.rmtree(decompressed_dir, ignore_errors=True)
 
 
+# Map preview limits (see to_geojson_preview)
+PREVIEW_FEATURE_LIMIT = 5000
+PREVIEW_FULL_MAX_BYTES = 10 * 1024 * 1024
+PREVIEW_SIMPLIFY_DIVISOR = 2000
+PREVIEW_TIMEOUT_SECONDS = 120
+PREVIEW_MAX_RESPONSE_BYTES = 50 * 1024 * 1024  # Larger previews are refused (very wide attribute tables)
+
+
+def to_geojson_preview(filepath: pathlib.Path, layer: str) -> dict:
+    """Converts a GIS file to a small GeoJSON (EPSG:4326) for the map preview.
+
+    Nothing is written to the shared storage: the decompressed input and the output live
+    in GIS_WORK_DIR (local). A layer with more than PREVIEW_FEATURE_LIMIT features, or a
+    file larger than PREVIEW_FULL_MAX_BYTES, is simplified: only the first
+    PREVIEW_FEATURE_LIMIT features, and shapes simplified with a tolerance of
+    1/PREVIEW_SIMPLIFY_DIVISOR of the layer extent (ogr2ogr -simplify uses source units).
+
+    Args:
+        filepath (pathlib.Path): Path to the original file of the layer submission.
+        layer (str): Layer to be converted.
+
+    Returns:
+        dict: "filepath" (the GeoJSON), "work_dir" (the caller removes it),
+            "feature_count", "total_count" and "simplified".
+    """
+    log.info(f"Building the map preview of file '{filepath}' layer: '{layer}'...")
+
+    decompressed_dir: pathlib.Path | None = None
+    work_dir = pathlib.Path(tempfile.mkdtemp(dir=_WORK_DIR))
+    try:
+        original_size = filepath.stat().st_size
+        source = compression.decompress(filepath)
+        if source != filepath:
+            decompressed_dir = source
+        source = compression.flatten(source)
+
+        dataset = gdal.OpenEx(str(source), gdal.OF_VECTOR)
+        if dataset is None:
+            raise RuntimeError(f"GDAL could not open [{source}] as a vector file")
+        ogr_layer = dataset.GetLayerByName(layer)
+        if ogr_layer is None:
+            raise RuntimeError(f"Layer [{layer}] not found in [{source}]")
+        total_count = ogr_layer.GetFeatureCount()
+        has_srs = ogr_layer.GetSpatialRef() is not None
+        try:
+            min_x, max_x, min_y, max_y = ogr_layer.GetExtent()
+            tolerance = max(max_x - min_x, max_y - min_y) / PREVIEW_SIMPLIFY_DIVISOR
+        except RuntimeError:
+            tolerance = 0  # Empty layer: nothing to simplify
+        ogr_layer = None
+        dataset = None
+
+        simplified = total_count > PREVIEW_FEATURE_LIMIT or original_size > PREVIEW_FULL_MAX_BYTES
+        output_filepath = work_dir / f"{layer}.geojson"
+        command = ["ogr2ogr", "-unsetFid", "-lco", "COORDINATE_PRECISION=6"]
+        if has_srs:
+            command += ["-t_srs", "EPSG:4326"]
+        if simplified:
+            command += ["-limit", str(PREVIEW_FEATURE_LIMIT)]
+            if tolerance > 0:
+                command += ["-simplify", str(tolerance)]
+        command += [str(output_filepath), str(source), str(layer)]
+        log.info(f"Running command: [{' '.join(command)}]")
+        subprocess.check_call(command, timeout=PREVIEW_TIMEOUT_SECONDS)  # noqa: S603,S607
+
+        return {
+            "filepath": output_filepath,
+            "work_dir": work_dir,
+            "feature_count": min(total_count, PREVIEW_FEATURE_LIMIT) if simplified else total_count,
+            "total_count": total_count,
+            "simplified": simplified,
+        }
+
+    except Exception:
+        shutil.rmtree(work_dir, ignore_errors=True)
+        raise
+    finally:
+        if decompressed_dir is not None:
+            shutil.rmtree(decompressed_dir, ignore_errors=True)
+
+
 def to_shapefile(filepath: pathlib.Path, layer: str, catalogue_name: str, export_method: str) -> dict:
     """Converts a GIS file to the ShapeFile format.
 
