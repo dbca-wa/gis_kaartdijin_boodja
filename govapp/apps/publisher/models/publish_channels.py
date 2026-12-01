@@ -36,6 +36,25 @@ from govapp.gis.geoserver import geoserverWithCustomCreds
 log = logging.getLogger(__name__)
 
 
+def remove_publish_scratch_dirs(publish_directory: dict) -> None:
+    """Removes the scratch directories that one gis.conversions.to_*() call created.
+
+    uncompressed_filepath is a scratch directory (tempfile.mkdtemp). Shapefile and
+    GeoDatabase conversions also return compressed_filepath: a zip inside its own
+    scratch directory. Both are safe to remove once the publish attempt is done.
+
+    Args:
+        publish_directory (dict): Dictionary returned by the conversion function.
+    """
+    scratch_dirs = [publish_directory.get('uncompressed_filepath')]
+    compressed_filepath = publish_directory.get('compressed_filepath')
+    if compressed_filepath:
+        scratch_dirs.append(pathlib.Path(compressed_filepath).parent)
+    for scratch_dir in scratch_dirs:
+        if scratch_dir and os.path.isdir(scratch_dir):
+            shutil.rmtree(scratch_dir, ignore_errors=True)
+
+
 class PublishChannelFrequency(models.IntegerChoices):
     """Enumeration for a Publish Channel Frequency."""
     ON_CHANGE = 1
@@ -195,11 +214,7 @@ class CDDPPublishChannel(mixins.RevisionedMixin):
                     log.info(f'Copy xml_file: [{xml_file}] to xml_output_path: [{xml_output_path}].')
                     shutil.copy(xml_file, xml_output_path)
         finally:
-            # uncompressed_filepath is always a scratch directory created by the conversion
-            # function (tempfile.mkdtemp); it is safe to remove once files are copied.
-            scratch_dir = publish_directory.get('uncompressed_filepath')
-            if scratch_dir and os.path.isdir(scratch_dir):
-                shutil.rmtree(scratch_dir, ignore_errors=True)
+            remove_publish_scratch_dirs(publish_directory)
 
     def publish_sharepoint(self) -> None:
         """Publishes the Catalogue Entry to SharePoint if applicable."""
@@ -256,11 +271,7 @@ class CDDPPublishChannel(mixins.RevisionedMixin):
                             contents=pathlib.Path(os.path.join(xml_file)).read_bytes(),
                         )
         finally:
-            # uncompressed_filepath is always a scratch directory created by the conversion
-            # function (tempfile.mkdtemp); it is safe to remove once files are copied.
-            scratch_dir = publish_directory.get('uncompressed_filepath')
-            if scratch_dir and os.path.isdir(scratch_dir):
-                shutil.rmtree(scratch_dir, ignore_errors=True)
+            remove_publish_scratch_dirs(publish_directory)
 
 
 class GeoServerPublishChannelMode(models.IntegerChoices):
@@ -646,13 +657,7 @@ class FTPPublishChannel(mixins.RevisionedMixin):
             file.close()  
             session.quit()
         finally:
-            # The compressed archive lives inside its own tempfile.mkdtemp(dir=_TMP_BASE)
-            # scratch directory; safe to remove once the FTP upload attempt is done.
-            compressed_filepath = publish_directory.get('compressed_filepath')
-            if compressed_filepath:
-                scratch_dir = pathlib.Path(compressed_filepath).parent
-                if os.path.isdir(scratch_dir):
-                    shutil.rmtree(scratch_dir, ignore_errors=True)
+            remove_publish_scratch_dirs(publish_directory)
 
 
 class GeoServerLayerHealthcheck(mixins.RevisionedMixin):
