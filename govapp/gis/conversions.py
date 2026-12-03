@@ -8,7 +8,7 @@ import pathlib
 import shutil
 import subprocess  # noqa: S404
 import tempfile
-from osgeo import gdal
+from osgeo import gdal, ogr
 
 # Third-Party
 import decouple
@@ -259,7 +259,9 @@ def to_geojson_preview(filepath: pathlib.Path, layer: str) -> dict:
 
     Returns:
         dict: "filepath" (the GeoJSON), "work_dir" (the caller removes it),
-            "feature_count", "total_count" and "simplified".
+            "feature_count", "total_count", "simplified", "geometry_type" (e.g.
+            "Multi Polygon"), "crs" (e.g. "EPSG:4326", or "None") and "crs_mismatch"
+            (True when the file declares a projected CRS but holds longitude/latitude).
     """
     log.info(f"Building the map preview of file '{filepath}' layer: '{layer}'...")
 
@@ -279,8 +281,18 @@ def to_geojson_preview(filepath: pathlib.Path, layer: str) -> dict:
         if ogr_layer is None:
             raise RuntimeError(f"Layer [{layer}] not found in [{source}]")
         total_count = ogr_layer.GetFeatureCount()
+        geometry_type = ogr.GeometryTypeToName(ogr_layer.GetGeomType())
         srs = ogr_layer.GetSpatialRef()
         reproject = srs is not None
+        crs_mismatch = False
+        crs = "None"
+        if srs is not None:
+            authority_name = srs.GetAuthorityName(None)
+            authority_code = srs.GetAuthorityCode(None)
+            if authority_name and authority_code:
+                crs = f"{authority_name}:{authority_code}"
+            else:
+                crs = srs.GetName() or "None"
         tolerance = 0
         try:
             min_x, max_x, min_y, max_y = ogr_layer.GetExtent()
@@ -293,6 +305,7 @@ def to_geojson_preview(filepath: pathlib.Path, layer: str) -> dict:
                     f"longitude/latitude; the map preview does not reproject it."
                 )
                 reproject = False
+                crs_mismatch = True
         except RuntimeError:
             pass  # Empty layer: nothing to simplify
         srs = None
@@ -318,6 +331,9 @@ def to_geojson_preview(filepath: pathlib.Path, layer: str) -> dict:
             "feature_count": min(total_count, PREVIEW_FEATURE_LIMIT) if simplified else total_count,
             "total_count": total_count,
             "simplified": simplified,
+            "geometry_type": geometry_type,
+            "crs": crs,
+            "crs_mismatch": crs_mismatch,
         }
 
     except Exception:
