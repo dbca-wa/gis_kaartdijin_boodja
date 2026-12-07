@@ -715,6 +715,14 @@ class LayerSubmissionDatatableViewSet(
         return Response(response_data)
 
 
+def _preview_header_value(value: str) -> str:
+    """Makes a value from file metadata safe for a response header.
+
+    Keeps printable ASCII only and at most 100 characters (Django refuses newlines in headers).
+    """
+    return "".join(c for c in str(value) if " " <= c <= "~")[:100].strip()
+
+
 @drf_utils.extend_schema(tags=["Catalogue - Layer Submissions"])
 class LayerSubmissionViewSet(
     mixins.ChoicesMixin,
@@ -786,6 +794,9 @@ class LayerSubmissionViewSet(
         res['X-Preview-Simplified'] = 'true' if preview["simplified"] else 'false'
         res['X-Preview-Feature-Count'] = str(preview["feature_count"])
         res['X-Preview-Total-Count'] = str(preview["total_count"])
+        res['X-Preview-Geometry-Type'] = _preview_header_value(preview["geometry_type"])
+        res['X-Preview-Crs'] = _preview_header_value(preview["crs"])
+        res['X-Preview-Crs-Mismatch'] = 'true' if preview["crs_mismatch"] else 'false'
         return res
 
     @drf_utils.extend_schema(request=None, responses={status.HTTP_204_NO_CONTENT: None})

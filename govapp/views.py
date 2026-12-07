@@ -563,6 +563,11 @@ class LayerSubmissionView(base.TemplateView):
         context['id'] = layer_submission.catalogue_entry.id
         context['is_declined_due_to_hash_mismatch'] = layer_submission.is_declined_due_to_hash_mismatch()
 
+        # Map tab: the entry's current active submission to compare with (None when it is this one)
+        active_layer = layer_submission.catalogue_entry.active_layer
+        context['active_layer_submission_id'] = active_layer.id if active_layer and active_layer.id != layer_submission.id else None
+        context['layer_submission_file_name'] = os.path.basename(layer_submission.file or '')
+
         # Render Template and Return
         return shortcuts.render(request, self.template_name, context)   
     
