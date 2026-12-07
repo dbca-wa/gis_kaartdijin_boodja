@@ -43,16 +43,20 @@ var map = new ol.Map({
 });
 
 // Styles: this submission blue, the current active submission orange
-function make_style(stroke_colour, fill_colour, point_colour) {
-  var stroke = new ol.style.Stroke({ color: stroke_colour, width: 2 });
+// Points: a larger solid dot with a white outline, so a single point is easy to find on the base map
+function make_style(stroke_colour, fill_colour) {
   return new ol.style.Style({
     fill: new ol.style.Fill({ color: fill_colour }),
-    stroke: stroke,
-    image: new ol.style.Circle({ radius: 5, fill: new ol.style.Fill({ color: point_colour }), stroke: stroke })
+    stroke: new ol.style.Stroke({ color: stroke_colour, width: 2 }),
+    image: new ol.style.Circle({
+      radius: 7,
+      fill: new ol.style.Fill({ color: stroke_colour }),
+      stroke: new ol.style.Stroke({ color: '#FFFFFF', width: 2 })
+    })
   });
 }
-var this_style = make_style('#0d6efd', 'rgba(13, 110, 253, 0.2)', 'rgba(13, 110, 253, 0.6)');
-var active_style = make_style('#fd7e14', 'rgba(253, 126, 20, 0.2)', 'rgba(253, 126, 20, 0.6)');
+var this_style = make_style('#0d6efd', 'rgba(13, 110, 253, 0.2)');
+var active_style = make_style('#fd7e14', 'rgba(253, 126, 20, 0.2)');
 
 // Loads a submission's preview, built on demand from its original file (EPSG:4326)
 function load_preview(submission_id, on_success, on_error) {
