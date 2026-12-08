@@ -131,7 +131,9 @@
                         },
                         {
                             "data": "error_message",
-                            "title": "Error Message"
+                            "title": "Error Message",
+                            // The error text can contain a web page returned by GeoServer or Auth2: show it as text
+                            "render": $.fn.dataTable.render.text()
                         },
                         {
                             "data": "checked_url",

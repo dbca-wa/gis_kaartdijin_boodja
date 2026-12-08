@@ -1539,6 +1539,8 @@ class GeoServer:
             bounds = resource.get("latLonBoundingBox")
             if not bounds:
                 return LayerMapCheckResult("The layer has no lat/lon bounds in GeoServer", url)
+            # GeoServer's JSON gives very small numbers as strings in exponent form, e.g. "3.7566E-4"
+            bounds = {key: float(bounds[key]) for key in ("minx", "miny", "maxx", "maxy")}
 
             # Small bounding box: 1% of the width and height (at least 0.0001 degrees), at a random
             # place in the middle half of the bounds, so it always stays inside the bounds
