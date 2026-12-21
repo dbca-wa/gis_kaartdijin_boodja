@@ -1434,3 +1434,26 @@ class GeoServerLayerHealthcheckViewSet(viewsets.ReadOnlyModelViewSet):
             status_values = [value.strip() for value in statuses.split(',') if value.strip()]
             queryset = queryset.filter(health_status__in=status_values)
         return queryset
+
+    # JSONRenderer: the viewset only has DatatablesRenderer for the table. With JSON, the datatables
+    # filter does not touch the queryset in get_object().
+    @decorators.action(detail=True, methods=["POST"], url_path="request-recheck", renderer_classes=[JSONRenderer])
+    def request_recheck(self, request: request.Request, pk: str) -> response.Response:
+        """Queues the layer of this record for a new health check ("Check again soon" button).
+
+        The requested health check cron job checks it within a few minutes and clears the flag.
+        """
+        healthcheck = self.get_object()
+        # update() does not write a django-reversion version
+        models.publish_channels.GeoServerLayerHealthcheck.objects.filter(pk=healthcheck.pk).update(recheck_requested=True)
+
+        # Add Action Log Entry on the publish entry, where the logs are shown
+        logs_utils.add_to_actions_log(
+            user=request.user,
+            model=healthcheck.geoserver_publish_channel.publish_entry,
+            action=f"Requested a new health check of the GeoServer layer: [{healthcheck.layer_name}]."
+        )
+
+        return response.Response(
+            {"message": f"[{healthcheck.layer_name}] is queued and will be checked within a few minutes."}
+        )

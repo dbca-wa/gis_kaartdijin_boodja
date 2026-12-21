@@ -142,6 +142,7 @@ class GeoServerLayerHealthcheckSerializer(serializers.ModelSerializer):
             'last_check_time',
             'error_message',
             'checked_url',
+            'recheck_requested',
             'geoserver_pool_name',
             'geoserver_pool_url',
             'publish_entry_id',
@@ -154,6 +155,7 @@ class GeoServerLayerHealthcheckSerializer(serializers.ModelSerializer):
             'publish_entry_id',
             'last_check_time_str',
             'health_check_level_name',
+            'recheck_requested',
         ]
 
     def get_last_check_time_str(self, obj):
