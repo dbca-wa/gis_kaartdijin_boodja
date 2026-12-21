@@ -1328,6 +1328,7 @@ class LayerSubscriptionViewSet(
             name=data['name'],
             description=data['description'] if 'description' in data else None,
             sql_query=data['sql_query'],
+            export_type=data.get('export_type', models.catalogue_entries.CustomQueryExportType.SHAPEFILE),
             type=models.catalogue_entries.CatalogueEntryType.SUBSCRIPTION_QUERY,
             layer_subscription=subscription
         )
@@ -1497,6 +1498,8 @@ class LayerSubscriptionViewSet(
                 'name': catalogue_entry.name,
                 'description' : catalogue_entry.description,
                 'sql_query' : catalogue_entry.sql_query,
+                'export_type': catalogue_entry.export_type,
+                'export_type_label': catalogue_entry.get_export_type_display(),
                 'frequencies' : frequencies,
                 'force_run_postgres_scanner': catalogue_entry.force_run_postgres_scanner,
             })
@@ -1509,7 +1512,7 @@ class LayerSubscriptionViewSet(
         try:
             catalogue_entry_obj = shortcuts.get_object_or_404(models.catalogue_entries.CatalogueEntry, id=catalogue_id)
             new_path = Scanner.run_postgres_to_shapefile(catalogue_entry_obj)
-            return response.Response({'message': f'[CE{catalogue_entry_obj.id}: {catalogue_entry_obj.name}] has been converted to the shapefile: [{new_path}].'}, status=status.HTTP_201_CREATED)
+            return response.Response({'message': f'[CE{catalogue_entry_obj.id}: {catalogue_entry_obj.name}] has been exported to the file: [{new_path}].'}, status=status.HTTP_201_CREATED)
         except Exception as e:
             return response.Response({"message": str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
 
