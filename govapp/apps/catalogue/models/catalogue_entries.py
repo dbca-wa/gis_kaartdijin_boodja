@@ -86,6 +86,11 @@ class CatalogueEntryType(models.IntegerChoices):
         else:
             return ''
     
+class CustomQueryExportType(models.IntegerChoices):
+    """File format a custom query (custom table layer) result is exported to."""
+    SHAPEFILE = 1, "Shapefile"
+    GEOJSON = 2, "GeoJSON"
+
 CATALOGUE_ENTRY_TYPES_ALLOWED_FOR_CDDP = [
     CatalogueEntryType.SPATIAL_FILE,
     CatalogueEntryType.SUBSCRIPTION_QUERY,
@@ -122,6 +127,11 @@ class CatalogueEntry(mixins.RevisionedMixin):
     type = models.IntegerField(choices=CatalogueEntryType.choices, default=CatalogueEntryType.SPATIAL_FILE)
     mapping_name = models.CharField(max_length=1000, null=True)
     sql_query = models.TextField(null=True, blank=True)
+    export_type = models.IntegerField(
+        choices=CustomQueryExportType.choices,
+        default=CustomQueryExportType.SHAPEFILE,
+        help_text="File format the custom query result is exported to (custom table layers only).",
+    )
     layer_subscription = models.ForeignKey(
         "LayerSubscription",
         null=True,
