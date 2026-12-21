@@ -206,7 +206,11 @@ class Scanner:
                 log.info(f"Shapefile created for CatalogueEntry: [{catalogue_entry_obj}]. Processing file...")
                 source_path = co["compressed_filepath"]
                 destination_path = os.path.join(conf.settings.PENDING_IMPORT_PATH, os.path.basename(source_path))
-                shutil.copyfile(source_path, destination_path)
+                # Copy under a .tmp name first and rename it when the copy is complete,
+                # so the directory scanner (which skips *.tmp) never reads a half-written file.
+                temporary_path = destination_path + ".tmp"
+                shutil.copyfile(source_path, temporary_path)
+                os.replace(temporary_path, destination_path)
                 os.unlink(source_path)
                 try:
                     # The zip was the only file in its scratch directory (tempfile.mkdtemp).
