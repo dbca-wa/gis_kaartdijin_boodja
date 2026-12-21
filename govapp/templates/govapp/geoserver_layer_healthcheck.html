@@ -51,6 +51,8 @@
         </div>
     </div>
 
+    <!-- Feedback Modal -->
+    {% include "govapp/feedback_modal.html" %}
     <!-- datatables -->
     <link href="/static/common/css/datatables.css" rel="stylesheet" />
     <script src="/static/common/js/datatables.min.js?ver={{ GIT_COMMIT_HASH }}"></script>
@@ -153,6 +155,25 @@
                                 link.title = row;
                                 return link.outerHTML;
                             }
+                        },
+                        {
+                            "data": "recheck_requested",
+                            "title": "Check Again",
+                            "orderable": false,
+                            "searchable": false,
+                            "render": function(row, type, full){
+                                // Queued layers are checked by the requested health check cron job
+                                if (row) {
+                                    return '<span class="badge badge-pill bg-secondary">Queued</span>'
+                                }
+                                let button = document.createElement('button');
+                                button.type = 'button';
+                                button.className = 'btn btn-sm btn-outline-primary text-nowrap request-recheck-button';
+                                button.dataset.id = full.id;
+                                button.title = 'Queue this layer; it is checked within a few minutes. Reload the page to see the result.';
+                                button.textContent = 'Check again soon';
+                                return button.outerHTML;
+                            }
                         }
                     ],
                     "paging": true,
@@ -170,6 +191,24 @@
                 });
             }
             function setupEventHandlers() {
+                // "Check again soon": queue the layer, then redraw the table to show "Queued"
+                $('#geoServerGroupTable').on('click', '.request-recheck-button', function(){
+                    let button = $(this);
+                    button.prop('disabled', true);
+                    $.ajax({
+                        url: '/api/publish/geoserver_layer_healthcheck/' + button.data('id') + '/request-recheck/',
+                        method: 'POST',
+                        dataType: 'json',
+                        headers: {'X-CSRFToken' : $("#csrfmiddlewaretoken").val()},
+                        success: () => {
+                            $('#geoServerGroupTable').DataTable().ajax.reload(null, false);
+                        },
+                        error: (xhr) => {
+                            button.prop('disabled', false);
+                            FeedbackModal.showFeedback('Error: ' + (xhr.responseJSON && xhr.responseJSON.detail ? xhr.responseJSON.detail : xhr.statusText), false);
+                        }
+                    });
+                });
                 $('.health-check-level-checkbox, .health-status-checkbox').on('change', function(){
                     $('#geoServerGroupTable').DataTable().ajax.reload();
                 });
