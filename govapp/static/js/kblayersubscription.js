@@ -1121,7 +1121,7 @@ var kblayersubscription = {
             headers: {'X-CSRFToken' : $("#csrfmiddlewaretoken").val()},
             success: (response) => {
                 let has_edit_access = $('#has_edit_access').val() == "True";
-                let colspan = has_edit_access ? 6 : 5;
+                let colspan = has_edit_access ? 7 : 6;
 
                 thead.empty();
                 let tr = $('<tr>');
@@ -1129,7 +1129,8 @@ var kblayersubscription = {
                     tr.append($('<th>').attr('class', 'col-1').append('<input type="checkbox" id="custom-query-select-all">'))
                 }
                 tr.append($('<th>').attr('class', 'col-1').text("ID"))
-                tr.append($('<th>').attr('class', 'col-5').text("Catalogue Entry"))
+                tr.append($('<th>').attr('class', 'col-4').text("Catalogue Entry"))
+                tr.append($('<th>').attr('class', 'col-1').text("Export Type"))
                 tr.append($('<th>').attr('class', 'col-2').text("Frequency"))
                 tr.append($('<th>').attr('class', 'col-2').text("Force Run"))
                 tr.append($('<th>').attr('class', 'col-2 text-end').text("Action"))
@@ -1160,6 +1161,7 @@ var kblayersubscription = {
                     }
                     row.append($('<td>').append($('<a href="/catalogue/entries/' + catalogue_entry.id + '/details/" style="text-decoration: none;">').text(`CE${catalogue_entry.id}`)))
                     row.append($('<td>').html(`${catalogue_entry.name}`))
+                    row.append($('<td>').text(catalogue_entry.export_type_label))
                     let typeLabels = catalogue_entry.frequencies.map(frequency => frequency.type_label).join('<br>');
                     let td = $('<td>').html(typeLabels);
                     row.append(td);
@@ -1243,10 +1245,28 @@ var kblayersubscription = {
         const name_id = common_entity_modal.add_field("Catalogue Entry Name", "text", prev ? prev.name : null);
         // const description_id = common_entity_modal.add_field("Description", "text", prev ? prev.description : null);
         const sql_query_id = common_entity_modal.add_field("SQL Query", "text_area", prev ? prev.sql_query : null);
+
+        // Export type
+        const export_type_options = {1:'Shapefile', 2:'GeoJSON'};
+        const export_type_id = common_entity_modal.add_field("Export Type", "select", prev ? prev.export_type : 1, export_type_options);
+        $('#'+export_type_id).addClass('w-auto');  // Size to the options instead of the full modal width
+        if(prev){
+            // Show the warning only while the selected export type differs from the saved one
+            const export_type_warning = $('<div class="alert alert-warning small py-2 my-2">').text(
+                "Changing the export type may change the column names of this layer. " +
+                "If they change, the next import will be declined. " +
+                "To accept it, open that layer submission and click \"Accept new column structure\"."
+            ).hide();
+            $('#common-entity-modal-content').append(export_type_warning);
+            $('#'+export_type_id).change(function(){
+                export_type_warning.toggle(+$(this).val() != prev.export_type);
+            });
+        }
         
         // Frequency
         let frequency_type = (prev && prev.frequencies && prev.frequencies.length > 0) ? prev.frequencies[0].type : null;
         const frequency_id = common_entity_modal.add_field("Frequency", "select", frequency_type, frequecy_options);
+        $('#'+frequency_id).addClass('w-auto');  // Size to the options instead of the full modal width
         const freq_option_ids = [];
         let div = common_entity_modal.maker.div();
         common_entity_modal.add_div("Frequency Options", div);
@@ -1279,11 +1299,13 @@ var kblayersubscription = {
         });
 
         // const ids = {name_id:name_id, description_id:description_id, sql_query_id:sql_query_id, frequency_id:frequency_id, freq_option_ids:freq_option_ids};
-        const ids = {name_id:name_id, sql_query_id:sql_query_id, frequency_id:frequency_id, freq_option_ids:freq_option_ids};
+        const ids = {name_id:name_id, sql_query_id:sql_query_id, export_type_id:export_type_id, frequency_id:frequency_id, freq_option_ids:freq_option_ids};
         common_entity_modal.add_callbacks(
             submit_callback=(success_callback, error_callback)=> 
                 kblayersubscription.write_custom_query(success_callback, error_callback, ids, prev),
             success_callback=kblayersubscription.get_custom_query_info);
+        // Add space above each field label (except the first) so that the fields are easier to tell apart
+        $('#common-entity-modal-content').children('label').slice(1).addClass('mt-2');
         common_entity_modal.show();
     },
     create_freq_option: function(div, type, value, option_ids, seq){
@@ -1393,6 +1415,7 @@ var kblayersubscription = {
             // description : utils.validate_empty_input(common_entity_modal.get_label(ids.description_id), $('#'+ids.description_id).val()),
             description: '',
             sql_query : utils.validate_empty_input(common_entity_modal.get_label(ids.sql_query_id), $('#'+ids.sql_query_id).val()),
+            export_type : utils.validate_empty_input(common_entity_modal.get_label(ids.export_type_id), +$('#'+ids.export_type_id).val()),
             frequency_type : utils.validate_empty_input(common_entity_modal.get_label(ids.frequency_id), +$('#'+ids.frequency_id).val()),
             force_run_postgres_scanner: $('#common-entity-modal-force-run-postgres-scanner').prop('checked')
         };

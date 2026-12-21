@@ -140,7 +140,7 @@ class CatalogueEntryCreateSubscriptionQuerySerializer(serializers.ModelSerialize
     class Meta:
         """Layer Subscription Model Serializer Metadata."""
         model = models.catalogue_entries.CatalogueEntry
-        fields = ("name", "description", "sql_query")
+        fields = ("name", "description", "sql_query", "export_type")
     
     def validate(self, data):
         if 'sql_query' not in data or not data['sql_query']:
@@ -171,7 +171,7 @@ class CatalogueEntryUpdateSubscriptionQuerySerializer(serializers.ModelSerialize
     class Meta:
         """Layer Subscription Model Serializer Metadata."""
         model = models.catalogue_entries.CatalogueEntry
-        fields = ("name", "description", "sql_query", "force_run_postgres_scanner")
+        fields = ("name", "description", "sql_query", "force_run_postgres_scanner", "export_type")
 
 
 class CatalogueEntryGetSubscriptionQuerySerializer(serializers.ModelSerializer):

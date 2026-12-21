@@ -188,9 +188,18 @@ class Scanner:
     
     @staticmethod
     def run_postgres_to_shapefile(catalogue_entry_obj, custom_query_freq=None, now_dt=datetime.now(tz=ZoneInfo(conf.settings.TIME_ZONE))):
+        """Exports the custom query result to the pending import folder.
+
+        Writes a zipped shapefile, or a GeoJSON file when the catalogue entry's
+        export_type is GeoJSON.
+        """
         destination_path = None
         try:
-            co = conversions.postgres_to_shapefile(
+            if catalogue_entry_obj.export_type == catalogue_entries.CustomQueryExportType.GEOJSON:
+                export_function = conversions.postgres_to_geojson
+            else:
+                export_function = conversions.postgres_to_shapefile
+            co = export_function(
                 catalogue_entry_obj.name,
                 catalogue_entry_obj.layer_subscription.host,
                 catalogue_entry_obj.layer_subscription.username,
@@ -202,27 +211,31 @@ class Scanner:
 
             if co:
                 log.debug(f'co: {co}')
-                # Case 1: A shapefile was successfully created. 'co' is a dictionary.
-                log.info(f"Shapefile created for CatalogueEntry: [{catalogue_entry_obj}]. Processing file...")
+                # Case 1: An export file was successfully created. 'co' is a dictionary.
+                log.info(f"Export file created for CatalogueEntry: [{catalogue_entry_obj}]. Processing file...")
                 source_path = co["compressed_filepath"]
                 destination_path = os.path.join(conf.settings.PENDING_IMPORT_PATH, os.path.basename(source_path))
-                shutil.copyfile(source_path, destination_path)
+                # Copy under a .tmp name first and rename it when the copy is complete,
+                # so the directory scanner (which skips *.tmp) never reads a half-written file.
+                temporary_path = destination_path + ".tmp"
+                shutil.copyfile(source_path, temporary_path)
+                os.replace(temporary_path, destination_path)
                 os.unlink(source_path)
                 try:
-                    # The zip was the only file in its scratch directory (tempfile.mkdtemp).
+                    # The export file (zip or GeoJSON) was the only file in its scratch directory (tempfile.mkdtemp).
                     os.rmdir(os.path.dirname(source_path))
                 except OSError as e:
                     log.warning(f"Could not remove the scratch directory of [{source_path}]: {e}")
-                log.info(f'CatalogueEntry: [{catalogue_entry_obj}] has been converted to the shapefile: [{destination_path}].')
+                log.info(f'CatalogueEntry: [{catalogue_entry_obj}] has been converted to the file: [{destination_path}].')
             elif co is None:
                 # Case 2: The query returned no results. 'co' is None.
-                log.info(f"Custom query for the CatalogueEntry: [{catalogue_entry_obj}] returned no results. No shapefile was created, which is a valid outcome.")
+                log.info(f"Custom query for the CatalogueEntry: [{catalogue_entry_obj}] returned no results. No file was created, which is a valid outcome.")
             elif co is False:
-                # Case 3: Unexpectedly failed to create shapefile
+                # Case 3: Unexpectedly failed to create the export file
                 # log.info(f"Unexpectedly, no shapefile was created for the CatalogueEntry: [{catalogue_entry_obj}].  Check the the previous before.")
                 log.error(
-                    f"Unexpectedly, no shapefile was created for the CatalogueEntry: [{catalogue_entry_obj}]. "
-                    f"This usually indicates a failure in pgsql2shp execution. Please check the conversion logs above for details."
+                    f"Unexpectedly, no file was created for the CatalogueEntry: [{catalogue_entry_obj}]. "
+                    f"This usually indicates a failure in pgsql2shp/ogr2ogr execution. Please check the conversion logs above for details."
                 )
 
             # Step 3: Update the timestamp regardless of the results.  We don't want cron to keep trying to perform the postgres_to_shapefile until success.
@@ -235,5 +248,5 @@ class Scanner:
             return destination_path
 
         except Exception as e:
-            log.error(f"ERROR Running POSTGIS to Shapefile conversation for the CatalogueEntry: [{catalogue_entry_obj}]. error: [{e}]")
+            log.error(f"ERROR Running POSTGIS to file conversation for the CatalogueEntry: [{catalogue_entry_obj}]. error: [{e}]")
             # raise

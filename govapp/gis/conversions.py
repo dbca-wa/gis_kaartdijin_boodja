@@ -583,6 +583,98 @@ def postgres_to_shapefile(layer_name: str, hostname: str, username: str, passwor
         shutil.rmtree(work_dir, ignore_errors=True)
 
 
+def _pg_conninfo_value(value: str) -> str:
+    """Quotes a value for a libpq connection string (key='value')."""
+    return "'" + str(value).replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def postgres_to_geojson(layer_name: str, hostname: str, username: str, password: str, database: str, port: str, sqlquery: str) -> dict | None | bool:
+    """Exports the result of a custom query in PostGIS to a GeoJSON file.
+
+    Same return values as postgres_to_shapefile(): a dict when a file was created
+    (the "compressed_filepath" key is kept for the caller, but the value is the
+    path of an uncompressed .geojson file), None when the query returned no rows,
+    and False when ogr2ogr failed (e.g. SQL syntax error, connection failure).
+    """
+    log.info(f"Converting custom query for the PostGIS to GeoJSON...")
+
+    # Use local container storage (_WORK_DIR) to avoid Azure File Share
+    # rejecting utime/chmod calls made by ogr2ogr on the output file.
+    work_dir = tempfile.mkdtemp(dir=_WORK_DIR)
+    try:
+        output_filepath = pathlib.Path(work_dir) / get_valid_filename(f"{layer_name}.geojson")
+
+        # The password is not in the connection string: it is passed via the
+        # environment below, so that it is neither logged nor visible in the process list.
+        connection = "PG:" + " ".join([
+            f"host={_pg_conninfo_value(hostname)}",
+            f"port={_pg_conninfo_value(port)}",
+            f"dbname={_pg_conninfo_value(database)}",
+            f"user={_pg_conninfo_value(username)}",
+        ])
+        command = [
+            "ogr2ogr",
+            "-f", "GeoJSON",
+            str(output_filepath),
+            connection,
+            "-sql", str(sqlquery),
+            # The layer name is written as the top-level "name" member, which the
+            # absorber uses to find the catalogue entry.
+            "-nln", layer_name,
+        ]
+        log.info(f"Running command: [{' '.join(command)}]")
+
+        env = {**os.environ, "PGPASSWORD": str(password)}
+
+        try:
+            subprocess.run(
+                command,
+                env=env,
+                check=True,          # Raise an exception for non-zero exit codes (like check_call)
+                capture_output=True, # Capture stdout and stderr into the result object
+                text=True            # Decode stdout/stderr from bytes to text
+            )
+        except subprocess.CalledProcessError as exc:
+            log.error(f"An unexpected error occurred while running ogr2ogr.  exc.stderr: [{exc.stderr}]")
+            return False  # Return False to indicate unexpected error (e.g., syntax error, connection failure)
+
+        # ogr2ogr writes an empty FeatureCollection when the query returns no rows.
+        # Read only the first feature to check this, not the whole file.
+        datasource = ogr.Open(str(output_filepath))
+        if datasource is None:
+            log.error(f"The GeoJSON file created by ogr2ogr could not be opened: [{output_filepath}]")
+            return False
+        has_features = datasource.GetLayer(0).GetNextFeature() is not None
+        datasource = None  # Close the file
+        if not has_features:
+            log.warning(f"The query returned no records. No GeoJSON file will be created. This is a valid outcome.")
+            return None  # Return None to indicate success with no output
+
+        log.info(f"Success: Converted custom query for the PostGIS to GeoJSON successfully.")
+
+        # Move the file from local storage to Azure.
+        final_dir = tempfile.mkdtemp(dir=_TMP_BASE)
+        final_filepath = pathlib.Path(final_dir) / output_filepath.name
+        shutil.move(str(output_filepath), str(final_filepath), copy_function=shutil.copyfile)
+        log.info(f"Moved GeoJSON file to final storage: [{final_filepath}]")
+        converted = {"compressed_filepath": str(final_filepath)}
+        log.info(f'converted: [{converted}]')
+
+        return converted
+
+    except FileNotFoundError as e:
+        log.error(f"FileNotFoundError: Error converting custom query for the PostGIS to GeoJSON: {e}")
+        raise RuntimeError(f"FileNotFoundError converting custom query for the PostGIS to GeoJSON: {e}")
+    except Exception as e:
+        log.error(f"Unexpected error converting custom query for the PostGIS to GeoJSON: {e}")
+        raise
+    finally:
+        # On the success path the file has already been moved to _TMP_BASE, so it is
+        # always safe to remove work_dir here (this also removes a partial file that
+        # ogr2ogr leaves behind on failure).
+        shutil.rmtree(work_dir, ignore_errors=True)
+
+
 def convert_tiff_to_geopackage(input_tiff, output_gpkg, output_layer_name):
     """
     Converts a TIFF file to a GeoPackage file.
