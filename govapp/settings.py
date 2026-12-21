@@ -342,6 +342,8 @@ GEOSERVER_LAYER_HEALTH_CHECK_NON_CRITICAL_TIMES = decouple.config(
     default='06:00,19:30',  # Perth time
     cast=lambda v: [t.strip() for t in v.split(',')]
 )
+# Layers queued with the "Check again soon" button on the Layer Health page are checked this often
+GEOSERVER_LAYER_HEALTH_CHECK_REQUESTED_PERIOD_MINS = decouple.config('GEOSERVER_LAYER_HEALTH_CHECK_REQUESTED_PERIOD_MINS', default=1, cast=int)
 GEOSERVER_SYNC_LAYERS_PERIOD_MINS = decouple.config('GEOSERVER_SYNC_LAYERS_PERIOD_MINS', default=1, cast=int)
 GEOSERVER_SYNC_RULES_PERIOD_MINS = decouple.config('GEOSERVER_SYNC_RULES_PERIOD_MINS', default=2, cast=int)
 GEOSERVER_SYNC_USERS_PERIOD_MINS = decouple.config('GEOSERVER_SYNC_USERS_PERIOD_MINS', default=2, cast=int)
@@ -369,6 +371,7 @@ CRON_CLASSES = [
     "govapp.apps.publisher.cron.GeoServerLayerHealthcheckCriticalCronJob",
     "govapp.apps.publisher.cron.GeoServerLayerHealthcheckBusinessHoursCronJob",
     "govapp.apps.publisher.cron.GeoServerLayerHealthcheckNonCriticalCronJob",
+    "govapp.apps.publisher.cron.GeoServerLayerHealthcheckRequestedCronJob",
     "govapp.apps.publisher.cron.GeoServerSyncLayersCronJob", # layers
     "govapp.apps.publisher.cron.GeoServerSyncRulesCronJob", # rules
     "govapp.apps.accounts.cron.GeoServerSyncUsersCronJob", # users

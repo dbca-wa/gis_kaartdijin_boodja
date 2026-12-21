@@ -697,7 +697,7 @@ class GeoServerLayerHealthcheck(mixins.RevisionedMixin):
         ]
 
 
-def perform_geoserver_layer_health_checks(level: Optional[int] = None) -> None:
+def perform_geoserver_layer_health_checks(level: Optional[int] = None, requested_only: bool = False) -> None:
     """Checks that a user can get each layer of the active channels with an enabled pool.
 
     Each channel is checked once through the pool's health check URL (or its URL when blank)
@@ -705,6 +705,8 @@ def perform_geoserver_layer_health_checks(level: Optional[int] = None) -> None:
 
     Args:
         level (Optional[int]): HealthCheckLevel of the channels to check. None checks all.
+        requested_only (bool): Check only the channels queued with the "Check again soon" button
+            (recheck_requested), of any level.
     """
     # httpx logs one INFO line per request, 3 per layer. Hide them during the check to keep the
     # log short (this function logs the unhealthy layers itself). The level of the "httpx" logger
@@ -714,17 +716,19 @@ def perform_geoserver_layer_health_checks(level: Optional[int] = None) -> None:
     previous_level = httpx_logger.level
     httpx_logger.setLevel(logging.WARNING)
     try:
-        _perform_geoserver_layer_health_checks(level)
+        _perform_geoserver_layer_health_checks(level, requested_only)
     finally:
         httpx_logger.setLevel(previous_level)
 
 
-def _perform_geoserver_layer_health_checks(level: Optional[int]) -> None:
+def _perform_geoserver_layer_health_checks(level: Optional[int], requested_only: bool) -> None:
     """Checks the channels of the given level (all if None); see perform_geoserver_layer_health_checks()."""
     for pool in GeoServerPool.objects.filter(enabled=True):
         channels = GeoServerPublishChannel.objects.filter(active=True, geoserver_pool=pool)
         if level is not None:
             channels = channels.filter(health_check_level=level)
+        if requested_only:
+            channels = channels.filter(health_checks__recheck_requested=True).distinct()
         channels = list(channels)
         if not channels:
             continue
@@ -760,7 +764,10 @@ def _perform_geoserver_layer_health_checks(level: Optional[int]) -> None:
                 log.warning(f"Layer health check: [{layer_name}] is unhealthy: {error_message}")
             _save_layer_health_check(channel, layer_name, error_message, checked_url)
 
-        level_text = HealthCheckLevel(level).label if level is not None else 'all levels'
+        if requested_only:
+            level_text = 'requested'
+        else:
+            level_text = HealthCheckLevel(level).label if level is not None else 'all levels'
         log.info(
             f"Layer health check of pool [{pool}] ({level_text}) via [{geoserver_obj.service_url}]: {len(channels)} checked, "
             f"{unhealthy_count} unhealthy, {time.monotonic() - started_at:.1f} s"
