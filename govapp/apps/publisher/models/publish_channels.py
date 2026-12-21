@@ -684,6 +684,9 @@ class GeoServerLayerHealthcheck(mixins.RevisionedMixin):
     cluster_name = models.CharField(max_length=100, blank=True, default="")
     # URL of the last request of the last check, to see what was checked (no credentials in it)
     checked_url = models.TextField(blank=True, default="")
+    # Set by the "Check again soon" button on the Layer Health page. The next check of the channel
+    # sets it back to False when it saves the result.
+    recheck_requested = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -776,6 +779,8 @@ def _save_layer_health_check(
     A save writes a django-reversion version. When the result is the same as last time,
     only the check time and the checked URL are updated with update(), which does not write
     a version (the URL changes every time because the small map area is random).
+
+    A requested recheck (recheck_requested) is answered by any check, so it is cleared here.
     """
     health_status = GeoServerLayerHealthcheck.UNHEALTHY if error_message else GeoServerLayerHealthcheck.HEALTHY
     now = timezone.now()
@@ -789,7 +794,9 @@ def _save_layer_health_check(
 
     record = GeoServerLayerHealthcheck.objects.filter(geoserver_publish_channel=channel).first()
     if record and record.health_status == health_status and record.error_message == error_message:
-        GeoServerLayerHealthcheck.objects.filter(pk=record.pk).update(last_check_time=now, checked_url=checked_url)
+        GeoServerLayerHealthcheck.objects.filter(pk=record.pk).update(
+            last_check_time=now, checked_url=checked_url, recheck_requested=False
+        )
         return
 
     GeoServerLayerHealthcheck.objects.update_or_create(
@@ -801,6 +808,7 @@ def _save_layer_health_check(
             'error_message': error_message,
             'last_check_time': now,
             'checked_url': checked_url,
+            'recheck_requested': False,
         }
     )
 
