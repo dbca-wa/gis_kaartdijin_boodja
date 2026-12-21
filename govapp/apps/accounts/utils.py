@@ -427,3 +427,16 @@ def user_can_view_logs(user):
 
     # 3. Check for group membership.
     return user.groups.filter(name__in=settings.ALLOWED_GROUPS_TO_VIEW_LOGFILE).exists()
+
+
+def user_can_view_layer_health(user):
+    """Checks whether a user may see the Layer Health page and its data.
+
+    The same users as the Layer Health menu item: superusers and members of the
+    Administrators group.
+    """
+    if not user.is_authenticated:
+        return False
+    if user.is_superuser:
+        return True
+    return user.groups.filter(name=settings.GROUP_ADMINISTRATORS).exists()

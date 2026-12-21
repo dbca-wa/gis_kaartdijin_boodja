@@ -1407,6 +1407,7 @@ class GeoServerLayerGroupEntryViewSet(
 class GeoServerLayerHealthcheckViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = models.publish_channels.GeoServerLayerHealthcheck.objects.all()
     serializer_class = serializers.publish_channels.GeoServerLayerHealthcheckSerializer
+    permission_classes = [accounts_permissions.CanViewLayerHealth]
     pagination_class = DatatablesPageNumberPagination
     renderer_classes = [DatatablesRenderer,]  # DatatablesRenderer is required to make pagination work correctly.
     filter_backends = [DatatablesFilterBackend,]
