@@ -1251,10 +1251,16 @@ var kblayersubscription = {
         const export_type_id = common_entity_modal.add_field("Export Type", "select", prev ? prev.export_type : 1, export_type_options);
         $('#'+export_type_id).addClass('w-auto');  // Size to the options instead of the full modal width
         if(prev){
-            $('#common-entity-modal-content').append($('<div class="form-text">').text(
-                "Changing the export type may change the column names. The next import will then be declined; " +
-                "open that layer submission and click 'Accept new column structure'."
-            ));
+            // Show the warning only while the selected export type differs from the saved one
+            const export_type_warning = $('<div class="alert alert-warning small py-2 my-2">').text(
+                "Changing the export type may change the column names of this layer. " +
+                "If they change, the next import will be declined. " +
+                "To accept it, open that layer submission and click \"Accept new column structure\"."
+            ).hide();
+            $('#common-entity-modal-content').append(export_type_warning);
+            $('#'+export_type_id).change(function(){
+                export_type_warning.toggle(+$(this).val() != prev.export_type);
+            });
         }
         
         // Frequency
