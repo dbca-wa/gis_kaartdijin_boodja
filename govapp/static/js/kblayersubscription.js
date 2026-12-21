@@ -1249,6 +1249,7 @@ var kblayersubscription = {
         // Export type
         const export_type_options = {1:'Shapefile', 2:'GeoJSON'};
         const export_type_id = common_entity_modal.add_field("Export Type", "select", prev ? prev.export_type : 1, export_type_options);
+        $('#'+export_type_id).addClass('w-auto');  // Size to the options instead of the full modal width
         if(prev){
             $('#common-entity-modal-content').append($('<div class="form-text">').text(
                 "Changing the export type may change the column names. The next import will then be declined; " +
@@ -1259,6 +1260,7 @@ var kblayersubscription = {
         // Frequency
         let frequency_type = (prev && prev.frequencies && prev.frequencies.length > 0) ? prev.frequencies[0].type : null;
         const frequency_id = common_entity_modal.add_field("Frequency", "select", frequency_type, frequecy_options);
+        $('#'+frequency_id).addClass('w-auto');  // Size to the options instead of the full modal width
         const freq_option_ids = [];
         let div = common_entity_modal.maker.div();
         common_entity_modal.add_div("Frequency Options", div);
