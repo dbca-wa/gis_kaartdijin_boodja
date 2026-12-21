@@ -1304,6 +1304,8 @@ var kblayersubscription = {
             submit_callback=(success_callback, error_callback)=> 
                 kblayersubscription.write_custom_query(success_callback, error_callback, ids, prev),
             success_callback=kblayersubscription.get_custom_query_info);
+        // Add space above each field label (except the first) so that the fields are easier to tell apart
+        $('#common-entity-modal-content').children('label').slice(1).addClass('mt-2');
         common_entity_modal.show();
     },
     create_freq_option: function(div, type, value, option_ids, seq){
