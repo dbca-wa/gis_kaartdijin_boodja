@@ -719,8 +719,12 @@ class GeoServerGroupsView(base.TemplateView):
     template_name = "govapp/usergroups.html"
 
 
-class GeoServerLayerHealthcheckView(base.TemplateView):
+class GeoServerLayerHealthcheckView(UserPassesTestMixin, base.TemplateView):
     template_name = "govapp/geoserver_layer_healthcheck.html"
+
+    def test_func(self):
+        """Only the users who see the Layer Health menu item."""
+        return utils.user_can_view_layer_health(self.request.user)
 
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)

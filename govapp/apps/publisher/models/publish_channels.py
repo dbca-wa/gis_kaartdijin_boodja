@@ -684,6 +684,9 @@ class GeoServerLayerHealthcheck(mixins.RevisionedMixin):
     cluster_name = models.CharField(max_length=100, blank=True, default="")
     # URL of the last request of the last check, to see what was checked (no credentials in it)
     checked_url = models.TextField(blank=True, default="")
+    # Set by the "Check again soon" button on the Layer Health page. The next check of the channel
+    # sets it back to False when it saves the result.
+    recheck_requested = models.BooleanField(default=False)
 
     class Meta:
         constraints = [
@@ -694,7 +697,7 @@ class GeoServerLayerHealthcheck(mixins.RevisionedMixin):
         ]
 
 
-def perform_geoserver_layer_health_checks(level: Optional[int] = None) -> None:
+def perform_geoserver_layer_health_checks(level: Optional[int] = None, requested_only: bool = False) -> None:
     """Checks that a user can get each layer of the active channels with an enabled pool.
 
     Each channel is checked once through the pool's health check URL (or its URL when blank)
@@ -702,6 +705,8 @@ def perform_geoserver_layer_health_checks(level: Optional[int] = None) -> None:
 
     Args:
         level (Optional[int]): HealthCheckLevel of the channels to check. None checks all.
+        requested_only (bool): Check only the channels queued with the "Check again soon" button
+            (recheck_requested), of any level.
     """
     # httpx logs one INFO line per request, 3 per layer. Hide them during the check to keep the
     # log short (this function logs the unhealthy layers itself). The level of the "httpx" logger
@@ -711,17 +716,19 @@ def perform_geoserver_layer_health_checks(level: Optional[int] = None) -> None:
     previous_level = httpx_logger.level
     httpx_logger.setLevel(logging.WARNING)
     try:
-        _perform_geoserver_layer_health_checks(level)
+        _perform_geoserver_layer_health_checks(level, requested_only)
     finally:
         httpx_logger.setLevel(previous_level)
 
 
-def _perform_geoserver_layer_health_checks(level: Optional[int]) -> None:
+def _perform_geoserver_layer_health_checks(level: Optional[int], requested_only: bool) -> None:
     """Checks the channels of the given level (all if None); see perform_geoserver_layer_health_checks()."""
     for pool in GeoServerPool.objects.filter(enabled=True):
         channels = GeoServerPublishChannel.objects.filter(active=True, geoserver_pool=pool)
         if level is not None:
             channels = channels.filter(health_check_level=level)
+        if requested_only:
+            channels = channels.filter(health_checks__recheck_requested=True).distinct()
         channels = list(channels)
         if not channels:
             continue
@@ -757,7 +764,10 @@ def _perform_geoserver_layer_health_checks(level: Optional[int]) -> None:
                 log.warning(f"Layer health check: [{layer_name}] is unhealthy: {error_message}")
             _save_layer_health_check(channel, layer_name, error_message, checked_url)
 
-        level_text = HealthCheckLevel(level).label if level is not None else 'all levels'
+        if requested_only:
+            level_text = 'requested'
+        else:
+            level_text = HealthCheckLevel(level).label if level is not None else 'all levels'
         log.info(
             f"Layer health check of pool [{pool}] ({level_text}) via [{geoserver_obj.service_url}]: {len(channels)} checked, "
             f"{unhealthy_count} unhealthy, {time.monotonic() - started_at:.1f} s"
@@ -776,6 +786,8 @@ def _save_layer_health_check(
     A save writes a django-reversion version. When the result is the same as last time,
     only the check time and the checked URL are updated with update(), which does not write
     a version (the URL changes every time because the small map area is random).
+
+    A requested recheck (recheck_requested) is answered by any check, so it is cleared here.
     """
     health_status = GeoServerLayerHealthcheck.UNHEALTHY if error_message else GeoServerLayerHealthcheck.HEALTHY
     now = timezone.now()
@@ -789,7 +801,9 @@ def _save_layer_health_check(
 
     record = GeoServerLayerHealthcheck.objects.filter(geoserver_publish_channel=channel).first()
     if record and record.health_status == health_status and record.error_message == error_message:
-        GeoServerLayerHealthcheck.objects.filter(pk=record.pk).update(last_check_time=now, checked_url=checked_url)
+        GeoServerLayerHealthcheck.objects.filter(pk=record.pk).update(
+            last_check_time=now, checked_url=checked_url, recheck_requested=False
+        )
         return
 
     GeoServerLayerHealthcheck.objects.update_or_create(
@@ -801,6 +815,7 @@ def _save_layer_health_check(
             'error_message': error_message,
             'last_check_time': now,
             'checked_url': checked_url,
+            'recheck_requested': False,
         }
     )
 

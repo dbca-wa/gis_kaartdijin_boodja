@@ -104,6 +104,13 @@ class CanAccessCDDP(BaseStaffSuperuserPermission):
         return super().has_permission(request, view)
 
 
+class CanViewLayerHealth(permissions.BasePermission):
+    """Allow access only to the users who see the Layer Health menu item."""
+
+    def has_permission(self, request, view):
+        return utils.user_can_view_layer_health(request.user)
+
+
 class IsApiUser(permissions.BasePermission):
     """Allow access only to authenticated users in the 'API User' group."""
 

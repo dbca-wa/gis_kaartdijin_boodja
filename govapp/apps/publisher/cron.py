@@ -62,6 +62,18 @@ class GeoServerLayerHealthcheckNonCriticalCronJob(django_cron.CronJobBase):
         management.call_command("geoserver_layer_health_check", level="non_critical")
 
 
+class GeoServerLayerHealthcheckRequestedCronJob(django_cron.CronJobBase):
+    """Checks the layers queued with the "Check again soon" button on the Layer Health page."""
+    schedule = django_cron.Schedule(run_every_mins=conf.settings.GEOSERVER_LAYER_HEALTH_CHECK_REQUESTED_PERIOD_MINS)
+    code = 'geoserver.publisher.layer_health_check_requested'
+
+    def do(self):
+        log.info("Geoserver layer healthcheck (requested) cron job triggered, running...")
+
+        # Run Management Command
+        management.call_command("geoserver_layer_health_check", requested=True)
+
+
 class GeoServerSyncLayersCronJob(django_cron.CronJobBase):  # layers
     schedule = django_cron.Schedule(run_every_mins=conf.settings.GEOSERVER_SYNC_LAYERS_PERIOD_MINS)
     code = 'geoserver.publisher.geoserver_sync_layers_cron_job'
